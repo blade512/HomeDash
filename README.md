@@ -2,7 +2,8 @@
 
 A self-hosted network dashboard that scans your local network for open ports and services. Built with Node.js and a single-page vanilla JS frontend.
 
-![Dashboard showing scanned hosts with open service tiles](https://via.placeholder.com/800x400?text=HomeDash+Screenshot)
+<img width="2870" height="1610" alt="image" src="https://github.com/user-attachments/assets/3b10773a-cd46-4ac8-9b15-e6e4ce3e1b1c" />
+
 
 ## Features
 
