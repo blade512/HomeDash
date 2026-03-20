@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Setup — Network Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #222535;
+      --border: #2e3248;
+      --text: #e2e8f0;
+      --text-muted: #64748b;
+      --blue: #3b82f6;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+      --font: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 40px 36px;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      margin-bottom: 28px;
+    }
+
+    .logo-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, #3b82f6, #a855f7);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; flex-shrink: 0;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(59,130,246,.15);
+      border: 1px solid rgba(59,130,246,.3);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 3px 10px;
+      border-radius: 99px;
+      margin-bottom: 14px;
+    }
+
+    h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    .field { margin-bottom: 16px; }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+
+    input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .15s;
+    }
+
+    input:focus { border-color: var(--blue); }
+    input.invalid { border-color: var(--red); }
+    input.valid { border-color: var(--green); }
+
+    .pw-strength {
+      height: 3px;
+      border-radius: 99px;
+      margin-top: 7px;
+      background: var(--border);
+      overflow: hidden;
+    }
+
+    .pw-strength-bar {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width .2s, background .2s;
+    }
+
+    .pw-strength-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .alert {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
+    .alert-error {
+      background: rgba(239,68,68,.1);
+      border: 1px solid rgba(239,68,68,.3);
+      color: #f87171;
+    }
+
+    .btn-submit {
+      width: 100%;
+      margin-top: 22px;
+      padding: 11px;
+      background: var(--blue);
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background .15s;
+    }
+
+    .btn-submit:hover { background: #2563eb; }
+    .btn-submit:disabled { opacity: .5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <div class="logo">
+    <div class="logo-icon">🌐</div>
+    Network Dashboard
+  </div>
+
+  <div class="step-badge">✦ First-time setup</div>
+  <h1>Create your account</h1>
+  <p class="subtitle">Choose a username and password to secure your dashboard. You only do this once.</p>
+
+  <div id="alertBox" class="alert alert-error" style="display:none"></div>
+
+  <form method="POST" action="/setup" id="setupForm" novalidate>
+    <div class="field">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" autocomplete="username"
+        placeholder="e.g. admin" minlength="3" maxlength="32" autofocus required />
+      <p class="hint">3–32 characters. Letters, numbers, _ and - only.</p>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="new-password"
+        placeholder="Min. 8 characters" minlength="8" required />
+      <div class="pw-strength"><div class="pw-strength-bar" id="strengthBar"></div></div>
+      <p class="pw-strength-label" id="strengthLabel"></p>
+    </div>
+
+    <div class="field">
+      <label for="confirm">Confirm Password</label>
+      <input type="password" id="confirm" name="confirm" autocomplete="new-password"
+        placeholder="Repeat your password" required />
+    </div>
+
+    <button type="submit" class="btn-submit" id="submitBtn">Create account</button>
+  </form>
+</div>
+
+<script>
+  const params  = new URLSearchParams(location.search);
+  const alertBox = document.getElementById('alertBox');
+  const strengthBar = document.getElementById('strengthBar');
+  const strengthLabel = document.getElementById('strengthLabel');
+  const pwInput = document.getElementById('password');
+  const confirmInput = document.getElementById('confirm');
+  const usernameInput = document.getElementById('username');
+  const submitBtn = document.getElementById('submitBtn');
+
+  const ERRORS = {
+    username: 'Username must be 3–32 characters and contain only letters, numbers, _ or -.',
+    password: 'Password must be at least 8 characters.',
+    confirm:  'Passwords do not match.',
+    save:     'An error occurred saving your credentials. Please try again.',
+  };
+
+  const err = params.get('error');
+  if (err && ERRORS[err]) {
+    alertBox.textContent = '⚠ ' + ERRORS[err];
+    alertBox.style.display = 'flex';
+    if (err === 'confirm') confirmInput.classList.add('invalid');
+    if (err === 'password') pwInput.classList.add('invalid');
+    if (err === 'username') usernameInput.classList.add('invalid');
+  }
+
+  // Password strength meter
+  function scorePassword(pw) {
+    if (pw.length === 0) return 0;
+    let score = 0;
+    if (pw.length >= 8)  score++;
+    if (pw.length >= 12) score++;
+    if (/[A-Z]/.test(pw)) score++;
+    if (/[0-9]/.test(pw)) score++;
+    if (/[^A-Za-z0-9]/.test(pw)) score++;
+    return score;
+  }
+
+  pwInput.addEventListener('input', () => {
+    const score = scorePassword(pwInput.value);
+    const pct   = (score / 5) * 100;
+    const colors = ['', '#ef4444', '#f97316', '#eab308', '#22c55e', '#22c55e'];
+    const labels = ['', 'Very weak', 'Weak', 'Fair', 'Strong', 'Strong'];
+    strengthBar.style.width  = pct + '%';
+    strengthBar.style.background = colors[score] || 'var(--border)';
+    strengthLabel.textContent = labels[score] || '';
+    strengthLabel.style.color = colors[score] || 'var(--text-muted)';
+    pwInput.classList.toggle('valid', score >= 3);
+    pwInput.classList.toggle('invalid', pwInput.value.length > 0 && score < 2);
+  });
+
+  confirmInput.addEventListener('input', () => {
+    if (!confirmInput.value) { confirmInput.classList.remove('valid', 'invalid'); return; }
+    const match = confirmInput.value === pwInput.value;
+    confirmInput.classList.toggle('valid', match);
+    confirmInput.classList.toggle('invalid', !match);
+  });
+
+  // Client-side validation before submit
+  document.getElementById('setupForm').addEventListener('submit', (e) => {
+    const u = usernameInput.value.trim();
+    if (!u || u.length < 3 || !/^[A-Za-z0-9_-]+$/.test(u)) {
+      e.preventDefault();
+      alertBox.textContent = '⚠ ' + ERRORS.username;
+      alertBox.style.display = 'flex';
+      usernameInput.focus();
+      return;
+    }
+    if (pwInput.value.length < 8) {
+      e.preventDefault();
+      alertBox.textContent = '⚠ ' + ERRORS.password;
+      alertBox.style.display = 'flex';
+      pwInput.focus();
+      return;
+    }
+    if (pwInput.value !== confirmInput.value) {
+      e.preventDefault();
+      alertBox.textContent = '⚠ ' + ERRORS.confirm;
+      alertBox.style.display = 'flex';
+      confirmInput.focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Setting up…';
+  });
+</script>
+
+</body>
+</html>

@@ -367,6 +367,9 @@
     </select>
     <button class="btn-scan" id="refreshBtn">⟳ Scan</button>
     <button class="btn-reset" id="resetBtn" title="Reset all hosts and settings">↺ Reset</button>
+    <form method="POST" action="/logout" style="margin:0">
+      <button type="submit" class="btn-reset" title="Sign out">⎋ Sign out</button>
+    </form>
   </div>
 </header>
 
@@ -402,6 +405,17 @@
         </div>
         <div class="port-active-info">
           Active: <span class="port-active-badge" id="portActiveLabel">loading…</span>
+        </div>
+        <div style="margin-top:12px">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.7px;color:var(--text-muted);margin-bottom:8px;">Excluded Ports</div>
+          <div class="port-row">
+            <input type="text" id="excludePortInput" placeholder="e.g. 22,8080,9000-9100" style="flex:1;min-width:0" />
+            <button class="btn-primary" id="applyExcludeBtn">Apply</button>
+            <button class="btn-reset" id="clearExcludeBtn">Clear</button>
+          </div>
+          <div class="port-active-info" id="excludeActiveInfo" style="display:none">
+            Excluding: <span class="port-active-badge" id="excludeActiveLabel"></span>
+          </div>
         </div>
       </div>
 
@@ -455,6 +469,14 @@
 </main>
 
 <script>
+  // ── Global 401 interceptor — redirect to login if session expires ─────────
+  const _fetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const res = await _fetch(...args);
+    if (res.status === 401) { window.location.href = '/login'; }
+    return res;
+  };
+
   // ── Custom names (persisted to localStorage) ──────────────────────────────
   const customNames = JSON.parse(localStorage.getItem('tileNames') || '{}');
   const hostNames   = JSON.parse(localStorage.getItem('hostNames') || '{}');
@@ -718,6 +740,76 @@
     } catch {}
   }
 
+  // ── Excluded ports ────────────────────────────────────────────────────────
+
+  const excludePortInput = document.getElementById('excludePortInput');
+  const applyExcludeBtn  = document.getElementById('applyExcludeBtn');
+  const clearExcludeBtn  = document.getElementById('clearExcludeBtn');
+  const excludeActiveInfo = document.getElementById('excludeActiveInfo');
+  const excludeActiveLabel = document.getElementById('excludeActiveLabel');
+
+  function updateExcludeLabel(ports) {
+    if (!ports || ports.length === 0) {
+      excludeActiveInfo.style.display = 'none';
+      excludePortInput.value = '';
+    } else {
+      excludeActiveInfo.style.display = '';
+      excludeActiveLabel.textContent = ports.length + ' port' + (ports.length !== 1 ? 's' : '') + ' skipped';
+      excludePortInput.placeholder = 'e.g. 22,8080,9000-9100';
+    }
+  }
+
+  async function loadExcludedPorts() {
+    try {
+      const res = await fetch('/api/excluded-ports');
+      const data = await res.json();
+      updateExcludeLabel(data.ports);
+      if (data.ports && data.ports.length > 0) {
+        excludePortInput.value = data.ports.join(',');
+      }
+    } catch {}
+  }
+
+  applyExcludeBtn.addEventListener('click', async () => {
+    applyExcludeBtn.disabled = true;
+    try {
+      const res = await fetch('/api/excluded-ports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ports: excludePortInput.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      updateExcludeLabel(data.ports);
+      scanCache_local = {};
+      await scanAll();
+    } catch (err) {
+      alert('Failed to apply exclusions: ' + err.message);
+    } finally {
+      applyExcludeBtn.disabled = false;
+    }
+  });
+
+  clearExcludeBtn.addEventListener('click', async () => {
+    clearExcludeBtn.disabled = true;
+    try {
+      const res = await fetch('/api/excluded-ports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ports: '' }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      updateExcludeLabel(data.ports);
+      scanCache_local = {};
+      await scanAll();
+    } catch (err) {
+      alert('Failed to clear exclusions: ' + err.message);
+    } finally {
+      clearExcludeBtn.disabled = false;
+    }
+  });
+
   // ── Subnet scan ───────────────────────────────────────────────────────────
 
   subnetScanBtn.addEventListener('click', startSubnetScan);
@@ -827,7 +919,7 @@
     portPreset.value = 'common';
     customPortInput.style.display = 'none';
     allPortsWarning.style.display = 'none';
-    await loadPortRange();
+    await Promise.all([loadPortRange(), loadExcludedPorts()]);
     await scanAll();
   });
 
@@ -1147,7 +1239,7 @@
         </span>
         ${svc.open && svc.latency !== null ? `<span class="tile-latency">${svc.latency}ms</span>` : ''}
       </div>
-      ${isHttp ? `<a class="tile-link" href="${url}" target="_blank" rel="noopener">Open ↗</a>` : ''}
+      ${isHttp ? `<a class="tile-link" href="${url}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ''}
     `;
 
     tile.querySelector('.tile-edit-btn').addEventListener('click', (e) => {
@@ -1205,13 +1297,13 @@
   }
 
   function escHtml(str) {
-    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
 
   // ── Boot ──────────────────────────────────────────────────────────────────
   (async () => {
     renderHiddenPanel();
-    await loadPortRange();
+    await Promise.all([loadPortRange(), loadExcludedPorts()]);
     await scanAll();
     const ms = parseInt(refreshInterval.value);
     if (ms > 0) {

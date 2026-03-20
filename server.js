@@ -1,12 +1,143 @@
 const express = require('express');
+const session = require('express-session');
+const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const os = require('os');
 const dns = require('dns');
-const { exec } = require('child_process');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+
+const AUTH_FILE = path.join(__dirname, 'auth.json');
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+// authConfig: null = setup required
+//   scrypt mode: { username, salt, hash }
+//   env mode:    { username, password, mode: 'env' }
+let authConfig = (() => {
+  // 1. Prefer auth.json (created via the setup flow)
+  try {
+    const data = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8'));
+    if (data.username && data.salt && data.hash) return data;
+  } catch {}
+  // 2. Fall back to env vars (Docker / CI)
+  if (process.env.DASH_PASSWORD) {
+    return { username: process.env.DASH_USER || 'admin', password: process.env.DASH_PASSWORD, mode: 'env' };
+  }
+  // 3. First run — setup required
+  return null;
+})();
+
+function verifyPassword(input) {
+  if (!authConfig) return Promise.resolve(false);
+  if (authConfig.mode === 'env') {
+    const a = Buffer.alloc(512);
+    const b = Buffer.alloc(512);
+    Buffer.from(String(input || ''), 'utf8').copy(a, 0, 0, 512);
+    Buffer.from(authConfig.password, 'utf8').copy(b, 0, 0, 512);
+    return Promise.resolve(
+      crypto.timingSafeEqual(a, b) && String(input || '').length === authConfig.password.length
+    );
+  }
+  return new Promise(resolve => {
+    const salt = Buffer.from(authConfig.salt, 'hex');
+    crypto.scrypt(String(input || ''), salt, 64, (err, derived) => {
+      if (err) return resolve(false);
+      resolve(crypto.timingSafeEqual(derived, Buffer.from(authConfig.hash, 'hex')));
+    });
+  });
+}
+
+function saveAuth(username, password) {
+  return new Promise((resolve, reject) => {
+    const salt = crypto.randomBytes(32);
+    crypto.scrypt(password, salt, 64, (err, hash) => {
+      if (err) return reject(err);
+      const config = { username, salt: salt.toString('hex'), hash: hash.toString('hex') };
+      fs.writeFileSync(AUTH_FILE, JSON.stringify(config, null, 2));
+      authConfig = config;
+      resolve();
+    });
+  });
+}
+
+function requireAuth(req, res, next) {
+  if (!authConfig) return res.redirect('/setup');
+  if (req.session?.authenticated) return next();
+  if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Unauthorized' });
+  return res.redirect('/login');
+}
 
 const app = express();
+app.use((_, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:;");
+  next();
+});
 app.use(express.json());
+app.use(session({
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'strict' },
+}));
+
+// ── Auth routes (public — no requireAuth) ─────────────────────────────────────
+
+app.get('/setup', (req, res) => {
+  if (authConfig) return res.redirect('/login');
+  res.sendFile(path.join(__dirname, 'setup.html'));
+});
+
+app.post('/setup', express.urlencoded({ extended: false }), async (req, res) => {
+  if (authConfig) return res.redirect('/login');
+  const { username, password, confirm } = req.body;
+  const u = (username || '').trim();
+  if (!u || u.length < 3 || u.length > 32 || !/^[A-Za-z0-9_-]+$/.test(u))
+    return res.redirect('/setup?error=username');
+  if (!password || password.length < 8)
+    return res.redirect('/setup?error=password');
+  if (password !== confirm)
+    return res.redirect('/setup?error=confirm');
+  try {
+    await saveAuth(u, password);
+    res.redirect('/login?welcome=1');
+  } catch (err) {
+    console.error('[Auth] Setup failed:', err);
+    res.redirect('/setup?error=save');
+  }
+});
+
+app.get('/login', (req, res) => {
+  if (!authConfig) return res.redirect('/setup');
+  if (req.session?.authenticated) return res.redirect('/');
+  res.sendFile(path.join(__dirname, 'login.html'));
+});
+
+app.post('/login', express.urlencoded({ extended: false }), async (req, res) => {
+  const { username, password } = req.body;
+  if (username === authConfig?.username && await verifyPassword(password)) {
+    req.session.regenerate((err) => {
+      if (err) return res.redirect('/login?error=1');
+      req.session.authenticated = true;
+      res.redirect('/');
+    });
+  } else {
+    res.redirect('/login?error=1');
+  }
+});
+
+app.post('/logout', (req, res) => {
+  req.session.destroy(() => res.redirect('/login'));
+});
+
+// ── Auth gate — everything below requires a valid session ─────────────────────
+
+app.use(requireAuth);
 app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT_NAMES = {
@@ -28,6 +159,7 @@ const DEFAULT_PORTS = Object.keys(PORT_NAMES).map(Number);
 let watchedHosts = ['127.0.0.1'];
 let activePorts = DEFAULT_PORTS; // current port set
 let activePortLabel = 'common';
+let excludedPorts = new Set(); // ports to skip during scans
 const scanCache = new Map(); // `${host}` -> { result, timestamp, portLabel }
 const CACHE_TTL = 5000;
 let subnetScanInProgress = false;
@@ -148,7 +280,7 @@ function getMac(host) {
 
     // Use arp cache — works on macOS and Linux
     // host is already validated as a private IPv4 dotted-decimal string
-    exec(`arp -n ${host}`, { timeout: 2000 }, (err, stdout) => {
+    execFile('arp', ['-n', host], { timeout: 2000 }, (err, stdout) => {
       if (err) return resolve(null);
       const match = stdout.match(/([0-9a-f]{1,2}[:\-]){5}[0-9a-f]{1,2}/i);
       resolve(match ? match[0].toLowerCase().replace(/-/g, ':') : null);
@@ -206,8 +338,10 @@ function reverseDNS(ip) {
 function pingTTL(host) {
   return new Promise(resolve => {
     const isWin = process.platform === 'win32';
-    const cmd = isWin ? `ping -n 1 -w 1000 ${host}` : `ping -c 1 -W 1 ${host}`;
-    exec(cmd, { timeout: 3000 }, (err, stdout) => {
+    const [bin, args] = isWin
+      ? ['ping', ['-n', '1', '-w', '1000', host]]
+      : ['ping', ['-c', '1', '-W', '1', host]];
+    execFile(bin, args, { timeout: 3000 }, (err, stdout) => {
       const m = (stdout || '').match(/ttl[= ](\d+)/i);
       resolve(m ? parseInt(m[1]) : null);
     });
@@ -296,9 +430,11 @@ async function gatherHostInfo(host, openPorts) {
 }
 
 async function scanHost(host, ports = null, timeoutMs = 800) {
-  const portsToScan = ports || activePorts;
+  const base = ports || activePorts;
+  const portsToScan = excludedPorts.size > 0 ? base.filter(p => !excludedPorts.has(p)) : base;
   const cached = scanCache.get(host);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL && cached.portLabel === activePortLabel) {
+  const cacheKey = activePortLabel + '|excl:' + [...excludedPorts].sort((a,b)=>a-b).join(',');
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL && cached.portLabel === cacheKey) {
     return cached.result;
   }
 
@@ -320,7 +456,7 @@ async function scanHost(host, ports = null, timeoutMs = 800) {
     hostname: info.hostname, os: info.os, ttl: info.ttl,
     scannedAt: new Date().toISOString(), services,
   };
-  scanCache.set(host, { result, timestamp: Date.now(), portLabel: activePortLabel });
+  scanCache.set(host, { result, timestamp: Date.now(), portLabel: cacheKey });
   return result;
 }
 
@@ -352,7 +488,8 @@ app.get('/api/scan-all', async (req, res) => {
     const results = await Promise.all(watchedHosts.map(h => scanHost(h)));
     res.json(results);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[scan-all]', err);
+    res.status(500).json({ error: 'Scan failed' });
   }
 });
 
@@ -441,17 +578,37 @@ app.get('/api/scan-subnet', async (req, res) => {
     }
     send({ type: 'done' });
   } catch (err) {
-    send({ type: 'error', message: err.message });
+    console.error('[scan-subnet]', err);
+    send({ type: 'error', message: 'Subnet scan failed' });
   } finally {
     subnetScanInProgress = false;
     res.end();
   }
 });
 
+// Excluded ports management
+app.get('/api/excluded-ports', (_req, res) => {
+  res.json({ ports: [...excludedPorts].sort((a, b) => a - b) });
+});
+
+app.post('/api/excluded-ports', (req, res) => {
+  const { ports } = req.body;
+  if (ports === undefined) return res.status(400).json({ error: 'ports required' });
+  if (ports === '' || (Array.isArray(ports) && ports.length === 0)) {
+    excludedPorts = new Set();
+  } else {
+    const parsed = parsePorts(String(ports));
+    excludedPorts = new Set(parsed);
+  }
+  scanCache.clear();
+  res.json({ ports: [...excludedPorts].sort((a, b) => a - b) });
+});
+
 app.post('/api/reset', (_req, res) => {
   watchedHosts = ['127.0.0.1'];
   activePorts = DEFAULT_PORTS;
   activePortLabel = 'common';
+  excludedPorts = new Set();
   scanCache.clear();
   res.json({ ok: true });
 });
