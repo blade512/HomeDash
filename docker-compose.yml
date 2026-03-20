@@ -1,0 +1,9 @@
+services:
+  homedash:
+    build: .
+    container_name: homedash
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3131

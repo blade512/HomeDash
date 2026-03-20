@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Network Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #222535;
+      --border: #2e3248;
+      --text: #e2e8f0;
+      --text-muted: #64748b;
+      --green: #22c55e;
+      --green-dim: #166534;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --purple: #a855f7;
+      --yellow: #eab308;
+      --orange: #f97316;
+      --radius: 10px;
+      --font: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
+    .logo-icon {
+      width: 28px; height: 28px;
+      background: linear-gradient(135deg, #3b82f6, #a855f7);
+      border-radius: 7px;
+      display: flex; align-items: center; justify-content: center; font-size: 14px;
+    }
+
+    .header-controls { display: flex; align-items: center; gap: 10px; }
+    .scan-status { font-size: 12px; color: var(--text-muted); min-width: 130px; text-align: right; }
+    .scan-status.scanning { color: var(--blue); }
+
+    select, input, button {
+      font-family: inherit; font-size: 13px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--surface2);
+      color: var(--text); padding: 6px 10px; outline: none; transition: border-color .15s;
+    }
+    select:focus, input:focus { border-color: var(--blue); }
+    button { cursor: pointer; font-weight: 500; }
+
+    .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn-primary:hover { background: #2563eb; }
+    .btn-purple { background: var(--purple); border-color: var(--purple); color: #fff; }
+    .btn-purple:hover { background: #9333ea; }
+    .btn-scan { background: var(--surface2); display: flex; align-items: center; gap: 6px; }
+    .btn-scan:hover { border-color: var(--blue); }
+    .btn-scan.active { border-color: var(--green); color: var(--green); }
+    .btn-danger { background: transparent; border-color: transparent; color: var(--text-muted); font-size: 12px; padding: 3px 8px; }
+    .btn-danger:hover { border-color: var(--red); color: var(--red); }
+    .btn-reset { background: transparent; border-color: var(--border); color: var(--text-muted); font-size: 12px; padding: 5px 10px; }
+    .btn-reset:hover { border-color: var(--red); color: var(--red); background: rgba(239,68,68,.08); }
+
+    main { padding: 24px; }
+
+    /* ── Config Panel ─────────────────────────────── */
+    .config-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .config-toggle {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; cursor: pointer;
+      user-select: none;
+    }
+    .config-toggle:hover { background: var(--surface2); }
+    .config-toggle-label { font-size: 13px; font-weight: 600; }
+    .config-toggle-arrow { margin-left: auto; font-size: 12px; color: var(--text-muted); transition: transform .2s; }
+    .config-toggle-arrow.open { transform: rotate(180deg); }
+
+    .config-body {
+      border-top: 1px solid var(--border);
+      padding: 16px;
+      display: none;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .config-body.open { display: flex; }
+
+    .config-section { flex: 1; min-width: 260px; }
+    .config-section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.7px; color: var(--text-muted); margin-bottom: 10px;
+    }
+
+    .port-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .port-row select { flex: 0 0 140px; }
+    .port-row input { flex: 1; min-width: 0; }
+    .port-count { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+
+    .port-active-info {
+      margin-top: 8px; font-size: 12px; color: var(--text-muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .port-active-badge {
+      background: var(--surface2); border: 1px solid var(--border);
+      padding: 1px 8px; border-radius: 99px; font-size: 11px; font-family: monospace;
+    }
+
+    .subnet-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .subnet-row input { flex: 1; min-width: 0; }
+
+    .progress-bar-wrap {
+      margin-top: 10px; height: 6px; background: var(--border);
+      border-radius: 3px; overflow: hidden; display: none;
+    }
+    .progress-bar-wrap.visible { display: block; }
+    .progress-bar {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--purple), var(--blue));
+      border-radius: 3px; transition: width .3s;
+    }
+    .subnet-status { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+    .subnet-status.active { color: var(--purple); }
+    .subnet-status.done { color: var(--green); }
+    .subnet-status.error { color: var(--red); }
+
+    /* ── Toolbar ──────────────────────────────────── */
+    .toolbar {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .add-host-form { display: flex; gap: 6px; }
+    .add-host-form input { width: 200px; }
+    .filter-row { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+    .toggle-label {
+      font-size: 12px; color: var(--text-muted);
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .toggle {
+      width: 36px; height: 20px; background: var(--border);
+      border-radius: 10px; position: relative; transition: background .2s; flex-shrink: 0;
+    }
+    .toggle.on { background: var(--green-dim); }
+    .toggle::after {
+      content: ''; position: absolute; top: 3px; left: 3px;
+      width: 14px; height: 14px; background: #fff; border-radius: 50%; transition: transform .2s;
+    }
+    .toggle.on::after { transform: translateX(16px); }
+
+    /* ── Stats ────────────────────────────────────── */
+    .stats-bar { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .stat {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 16px; display: flex; align-items: center; gap: 10px;
+    }
+    .stat-value { font-size: 22px; font-weight: 700; }
+    .stat-value.green { color: var(--green); }
+    .stat-value.purple { color: var(--purple); }
+    .stat-label { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+
+    /* ── Host sections ────────────────────────────── */
+    .host-section { margin-bottom: 32px; }
+    .host-header {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .host-label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .host-name { font-size: 16px; font-weight: 700; font-family: 'Courier New', monospace; }
+    .host-custom-name { font-size: 18px; font-weight: 700; }
+    .host-ip { font-size: 12px; color: var(--text-muted); font-family: 'Courier New', monospace; }
+    .host-mac { font-size: 11px; color: var(--text-muted); font-family: 'Courier New', monospace; background: var(--surface2); border: 1px solid var(--border); padding: 1px 7px; border-radius: 5px; letter-spacing: 0.3px; }
+    .host-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+    .host-meta-item { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+    .host-meta-label { color: var(--text-muted); }
+    .host-meta-value { color: var(--text); font-weight: 500; }
+    .host-os-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface2); }
+    .host-os-badge.linux   { border-color: #f97316; color: #f97316; background: #1c100a; }
+    .host-os-badge.macos   { border-color: #a855f7; color: #a855f7; background: #150d1f; }
+    .host-os-badge.windows { border-color: #3b82f6; color: #3b82f6; background: #0a1220; }
+    .host-os-badge.network { border-color: #22c55e; color: #22c55e; background: #0a1a0f; }
+    .host-os-badge.other   { border-color: var(--border); color: var(--text-muted); }
+    .host-edit-btn {
+      font-size: 11px; background: transparent; border: 1px solid transparent;
+      color: var(--text-muted); padding: 2px 6px; border-radius: 5px; cursor: pointer;
+    }
+    .host-edit-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--surface2); }
+    .host-name-input {
+      font-size: 18px; font-weight: 700; background: var(--surface2);
+      border: 1px solid var(--blue); color: var(--text); border-radius: 5px;
+      padding: 1px 6px; outline: none; font-family: inherit; min-width: 120px;
+    }
+    .host-badge {
+      font-size: 11px; color: var(--text-muted); background: var(--surface2);
+      padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border);
+    }
+    .host-badge.subnet { border-color: #4c1d95; background: #1e1040; color: var(--purple); }
+    .host-badge.offline { border-color: #7f1d1d; background: #1c0a0a; color: #f87171; }
+    .host-pin-btn {
+      font-size: 11px; background: transparent; border: 1px solid transparent;
+      color: var(--text-muted); padding: 2px 6px; border-radius: 5px; cursor: pointer;
+      opacity: 0.4; transition: opacity .15s, border-color .15s, color .15s;
+    }
+    .host-pin-btn:hover { opacity: 1; border-color: var(--border); }
+    .host-pin-btn.pinned { opacity: 1; color: #f59e0b; border-color: #78350f; background: #1c1003; }
+    .host-section.offline { opacity: 0.65; }
+
+    /* ── Tile grid ────────────────────────────────── */
+    .tiles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    .tile {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; cursor: default;
+      transition: transform .12s, box-shadow .12s, border-color .2s;
+      position: relative; overflow: hidden;
+    }
+    .tile:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+    .tile.open { border-color: var(--green-dim); }
+    .tile.open:hover { border-color: var(--green); }
+    .tile.flash { animation: flash .4s ease; }
+
+    @keyframes flash {
+      0% { background: var(--surface); }
+      40% { background: #1e3a2f; }
+      100% { background: var(--surface); }
+    }
+
+    .tile-accent {
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: var(--border); border-radius: var(--radius) var(--radius) 0 0;
+    }
+    .tile.open .tile-accent { background: linear-gradient(90deg, var(--green), #16a34a); }
+
+    .tile-icon { font-size: 22px; margin-bottom: 10px; line-height: 1; }
+    .tile-name { font-size: 14px; font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tile-port { font-size: 12px; color: var(--text-muted); font-family: 'Courier New', monospace; margin-bottom: 10px; }
+
+    .tile-footer { display: flex; align-items: center; justify-content: space-between; }
+    .status-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; letter-spacing: 0.4px; }
+    .status-open { background: #14532d; color: var(--green); }
+    .status-closed { background: var(--surface2); color: var(--text-muted); }
+    .tile-latency { font-size: 11px; color: var(--text-muted); font-family: 'Courier New', monospace; }
+    .tile-link { font-size: 11px; color: var(--blue); text-decoration: none; opacity: 0; transition: opacity .15s; }
+    .tile:hover .tile-link { opacity: 1; }
+
+    .tile-actions {
+      position: absolute; top: 8px; right: 8px;
+      display: flex; gap: 3px; opacity: 0; transition: opacity .15s;
+    }
+    .tile:hover .tile-actions { opacity: 1; }
+    .tile-edit-btn, .tile-pin-btn, .tile-hide-btn {
+      font-size: 10px; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text-muted); padding: 2px 4px; border-radius: 4px;
+      cursor: pointer; line-height: 1.3;
+    }
+    .tile-edit-btn:hover, .tile-pin-btn:hover, .tile-hide-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .tile-pin-btn.active { border-color: #78350f; color: #f59e0b; background: #1c1003; }
+    .tile-hide-btn.active { border-color: #4b1d4b; color: #c084fc; background: #1a0d1a; }
+    .tile.pinned .tile-accent { background: linear-gradient(90deg, #f59e0b, #d97706); }
+    .tile.port-hidden { opacity: 0.4; border-style: dashed; }
+    .hidden-ports-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); margin-bottom: 20px; overflow: hidden;
+    }
+    .hidden-ports-toggle {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; cursor: pointer; user-select: none;
+    }
+    .hidden-ports-toggle:hover { background: var(--surface2); }
+    .hidden-ports-toggle-label { font-size: 13px; font-weight: 600; }
+    .hidden-ports-toggle-arrow { margin-left: auto; font-size: 12px; color: var(--text-muted); transition: transform .2s; }
+    .hidden-ports-toggle-arrow.open { transform: rotate(180deg); }
+    .hidden-ports-body {
+      border-top: 1px solid var(--border); padding: 12px 16px;
+      display: none;
+    }
+    .hidden-ports-body.open { display: block; }
+    .hidden-ports-actions {
+      display: flex; justify-content: flex-end; margin-bottom: 10px;
+    }
+    .hidden-ports-clear {
+      font-size: 11px; background: transparent; border: 1px solid var(--border);
+      color: var(--text-muted); padding: 2px 8px; border-radius: 5px; cursor: pointer;
+    }
+    .hidden-ports-clear:hover { border-color: #dc2626; color: #f87171; }
+    .hidden-ports-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hidden-port-row {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 10px; font-size: 12px;
+    }
+    .hidden-port-host { color: var(--text-muted); font-family: 'Courier New', monospace; }
+    .hidden-port-sep { color: var(--border); }
+    .hidden-port-name { color: var(--text); font-weight: 600; }
+    .hidden-port-num { color: var(--text-muted); font-family: 'Courier New', monospace; }
+    .hidden-port-restore {
+      font-size: 11px; background: transparent; border: 1px solid var(--border);
+      color: var(--text-muted); padding: 1px 6px; border-radius: 4px; cursor: pointer; margin-left: 2px;
+    }
+    .hidden-port-restore:hover { border-color: var(--green); color: var(--green); }
+
+    .tile-name-input {
+      font-size: 14px; font-weight: 700; width: 100%;
+      background: var(--surface2); border: 1px solid var(--blue);
+      color: var(--text); border-radius: 4px; padding: 1px 4px;
+      margin-bottom: 4px; outline: none; font-family: inherit;
+    }
+
+    .empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+    .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+    .empty-state p { font-size: 15px; }
+
+    /* ── Section divider for subnet results ──────── */
+    .section-divider {
+      display: flex; align-items: center; gap: 12px;
+      margin: 28px 0 16px;
+    }
+    .section-divider-line { flex: 1; height: 1px; background: var(--border); }
+    .section-divider-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.7px; color: var(--text-muted);
+    }
+
+    @media (max-width: 600px) {
+      header { flex-wrap: wrap; height: auto; padding: 12px; }
+      .header-controls { width: 100%; flex-wrap: wrap; }
+      main { padding: 16px; }
+      .filter-row { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌐</div>
+    Network Dashboard
+  </div>
+  <div class="header-controls">
+    <div id="scanStatus" class="scan-status">Ready</div>
+    <select id="refreshInterval">
+      <option value="0">Manual refresh</option>
+      <option value="5000">Every 5s</option>
+      <option value="15000" selected>Every 15s</option>
+      <option value="30000">Every 30s</option>
+      <option value="60000">Every 60s</option>
+    </select>
+    <button class="btn-scan" id="refreshBtn">⟳ Scan</button>
+    <button class="btn-reset" id="resetBtn" title="Reset all hosts and settings">↺ Reset</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- Config Panel -->
+  <div class="config-panel">
+    <div class="config-toggle" id="configToggle">
+      <span>⚙️</span>
+      <span class="config-toggle-label">Scan Configuration</span>
+      <span class="config-toggle-arrow" id="configArrow">▼</span>
+    </div>
+    <div class="config-body" id="configBody">
+
+      <!-- Port Range -->
+      <div class="config-section">
+        <div class="config-section-title">Port Range</div>
+        <div class="port-row">
+          <select id="portPreset">
+            <option value="common">Common (50 ports)</option>
+            <option value="well-known">Well-known (1–1023)</option>
+            <option value="web">Web services</option>
+            <option value="all">All ports (1–65535)</option>
+            <option value="custom">Custom range…</option>
+          </select>
+          <input type="text" id="customPortInput" placeholder="e.g. 22,80,8000-8100"
+            style="display:none" />
+          <button class="btn-primary" id="applyPortsBtn">Apply</button>
+          <span class="port-count" id="portCount"></span>
+        </div>
+        <div id="allPortsWarning" style="display:none;margin-top:8px;font-size:12px;color:var(--yellow);">
+          ⚠ Slow on remote hosts with firewalls (~2 min). Fast on localhost.
+        </div>
+        <div class="port-active-info">
+          Active: <span class="port-active-badge" id="portActiveLabel">loading…</span>
+        </div>
+      </div>
+
+      <!-- Subnet Scan -->
+      <div class="config-section">
+        <div class="config-section-title">Subnet Scan</div>
+        <div class="subnet-row">
+          <input type="text" id="subnetInput" placeholder="e.g. 192.168.1.0/24" />
+          <button class="btn-purple" id="subnetScanBtn">Scan Subnet</button>
+        </div>
+        <div class="progress-bar-wrap" id="subnetProgressWrap">
+          <div class="progress-bar" id="subnetProgressBar"></div>
+        </div>
+        <div class="subnet-status" id="subnetStatus">Enter a /24–/32 private subnet</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <form class="add-host-form" id="addHostForm">
+      <input type="text" id="hostInput" placeholder="Add host (e.g. 192.168.1.5)" />
+      <button type="submit" class="btn-primary">+ Add Host</button>
+    </form>
+    <div class="filter-row">
+      <label class="toggle-label" id="showClosedToggle">
+        <div class="toggle" id="showClosedSwitch"></div>
+        Show closed
+      </label>
+    </div>
+  </div>
+
+  <div class="hidden-ports-panel" id="hiddenPortsPanel" style="display:none">
+    <div class="hidden-ports-toggle" id="hiddenPortsToggle">
+      <span>🙈</span>
+      <span class="hidden-ports-toggle-label">Hidden Ports</span>
+      <span class="hidden-ports-toggle-arrow" id="hiddenPortsArrow">▼</span>
+    </div>
+    <div class="hidden-ports-body" id="hiddenPortsBody">
+      <div class="hidden-ports-actions">
+        <button class="hidden-ports-clear" onclick="clearAllHidden()">Clear all</button>
+      </div>
+      <div class="hidden-ports-list" id="hiddenPortsList"></div>
+    </div>
+  </div>
+
+  <div class="stats-bar" id="statsBar"></div>
+  <div id="dashboard"></div>
+
+</main>
+
+<script>
+  // ── Custom names (persisted to localStorage) ──────────────────────────────
+  const customNames = JSON.parse(localStorage.getItem('tileNames') || '{}');
+  const hostNames   = JSON.parse(localStorage.getItem('hostNames') || '{}');
+  const pinnedHosts = new Set(JSON.parse(localStorage.getItem('pinnedHosts') || '[]'));
+  const pinnedHostData = JSON.parse(localStorage.getItem('pinnedHostData') || '{}');
+  const pinnedPorts = JSON.parse(localStorage.getItem('pinnedPorts') || '{}');
+  const hiddenPorts = JSON.parse(localStorage.getItem('hiddenPorts') || '{}');
+  const showHiddenHosts = new Set();
+
+  function getHostName(host) { return hostNames[host] || null; }
+
+  function saveHostName(host, name) {
+    if (!name.trim()) { delete hostNames[host]; }
+    else { hostNames[host] = name.trim(); }
+    localStorage.setItem('hostNames', JSON.stringify(hostNames));
+  }
+
+  function isPinned(host) { return pinnedHosts.has(host); }
+
+  function togglePin(host) {
+    if (pinnedHosts.has(host)) {
+      pinnedHosts.delete(host);
+    } else {
+      pinnedHosts.add(host);
+      const data = lastScanData[host] || subnetScanData[host];
+      if (data) { pinnedHostData[host] = data; localStorage.setItem('pinnedHostData', JSON.stringify(pinnedHostData)); }
+    }
+    localStorage.setItem('pinnedHosts', JSON.stringify([...pinnedHosts]));
+    renderAll();
+  }
+
+  function isPortPinned(host, port) { return !!pinnedPorts[`${host}:${port}`]; }
+  function isPortHidden(host, port) { return !!hiddenPorts[`${host}:${port}`]; }
+
+  function togglePortPin(host, port) {
+    const key = `${host}:${port}`;
+    if (pinnedPorts[key]) delete pinnedPorts[key]; else pinnedPorts[key] = true;
+    localStorage.setItem('pinnedPorts', JSON.stringify(pinnedPorts));
+    renderAll();
+  }
+
+  function togglePortHide(host, port) {
+    const key = `${host}:${port}`;
+    if (hiddenPorts[key]) delete hiddenPorts[key]; else hiddenPorts[key] = true;
+    localStorage.setItem('hiddenPorts', JSON.stringify(hiddenPorts));
+    renderAll();
+    renderHiddenPanel();
+  }
+
+  function clearAllHidden() {
+    for (const key of Object.keys(hiddenPorts)) delete hiddenPorts[key];
+    localStorage.setItem('hiddenPorts', JSON.stringify(hiddenPorts));
+    renderAll();
+    renderHiddenPanel();
+  }
+
+  function renderHiddenPanel() {
+    const panel  = document.getElementById('hiddenPortsPanel');
+    const body   = document.getElementById('hiddenPortsBody');
+    const arrow  = document.getElementById('hiddenPortsArrow');
+    const list   = document.getElementById('hiddenPortsList');
+    const keys   = Object.keys(hiddenPorts);
+    if (keys.length === 0) { panel.style.display = 'none'; return; }
+    // Auto-open on first show; preserve state on subsequent renders
+    if (panel.style.display === 'none') {
+      body.classList.add('open');
+      arrow.classList.add('open');
+    }
+    panel.style.display = '';
+    list.innerHTML = '';
+
+    // Group by host
+    const byHost = {};
+    for (const key of keys) {
+      const i = key.lastIndexOf(':');
+      const h = key.slice(0, i), p = parseInt(key.slice(i + 1));
+      (byHost[h] = byHost[h] || []).push(p);
+    }
+
+    for (const [host, ports] of Object.entries(byHost)) {
+      const hostLabel = getHostName(host) || host;
+      for (const port of ports) {
+        const portName = getTileName(host, port, PORT_NAMES_CLIENT[port] || `Port ${port}`);
+        const row = document.createElement('div');
+        row.className = 'hidden-port-row';
+        row.innerHTML = `
+          <span class="hidden-port-host">${escHtml(hostLabel)}</span>
+          <span class="hidden-port-sep">·</span>
+          <span class="hidden-port-name">${escHtml(portName)}</span>
+          <span class="hidden-port-num">:${port}</span>
+          <button class="hidden-port-restore" onclick="togglePortHide('${escHtml(host)}', ${port})">Restore</button>
+        `;
+        list.appendChild(row);
+      }
+    }
+  }
+
+  function toggleShowHidden(host) {
+    if (showHiddenHosts.has(host)) showHiddenHosts.delete(host); else showHiddenHosts.add(host);
+    renderAll();
+  }
+
+  function tileKey(host, port) { return `${host}:${port}`; }
+
+  function getTileName(host, port, defaultName) {
+    return customNames[tileKey(host, port)] || defaultName;
+  }
+
+  function saveTileName(host, port, name) {
+    const key = tileKey(host, port);
+    if (name.trim() === '' || name.trim() === (PORT_NAMES_CLIENT[port] || `Port ${port}`)) {
+      delete customNames[key]; // revert to default
+    } else {
+      customNames[key] = name.trim();
+    }
+    localStorage.setItem('tileNames', JSON.stringify(customNames));
+  }
+
+  // Mirror of server PORT_NAMES for revert-to-default logic
+  const PORT_NAMES_CLIENT = {
+    21:'FTP',22:'SSH',23:'Telnet',25:'SMTP',53:'DNS',80:'HTTP',110:'POP3',111:'RPCBind',
+    135:'MS-RPC',139:'NetBIOS',143:'IMAP',161:'SNMP',443:'HTTPS',445:'SMB',465:'SMTPS',
+    514:'Syslog',587:'SMTP-Sub',631:'CUPS',993:'IMAPS',995:'POP3S',1080:'SOCKS',
+    1433:'MSSQL',1521:'Oracle',1883:'MQTT',2181:'Zookeeper',2375:'Docker',2376:'Docker-TLS',
+    2379:'etcd',3000:'Dev/Grafana',3306:'MySQL',4200:'Angular',4369:'EPMD',5000:'Flask/Registry',
+    5432:'PostgreSQL',5601:'Kibana',5672:'RabbitMQ',5900:'VNC',6379:'Redis',6443:'Kubernetes',
+    7474:'Neo4j',8080:'HTTP-Alt',8081:'HTTP-Alt',8443:'HTTPS-Alt',8888:'Jupyter',
+    9000:'SonarQube',9090:'Prometheus',9200:'Elasticsearch',9300:'ES-Cluster',27017:'MongoDB',
+  };
+
+  const PORT_ICONS = {
+    21:'📁',22:'🔒',23:'💻',25:'📧',53:'🌐',80:'🌍',110:'📬',135:'🪟',139:'🪟',
+    143:'📬',161:'📡',443:'🔐',445:'📂',465:'📧',587:'📧',631:'🖨️',993:'📬',
+    995:'📬',1080:'🔀',1433:'🗄️',1521:'🗄️',1883:'📡',2181:'🔗',2375:'🐳',
+    2376:'🐳',2379:'⚙️',3000:'⚡',3306:'🐬',4200:'🔺',4369:'🐇',5000:'🐍',
+    5432:'🐘',5601:'📊',5672:'🐰',5900:'🖥️',6379:'🔴',6443:'☸️',7474:'🕸️',
+    8080:'🌍',8081:'🌍',8443:'🔐',8888:'📓',9000:'🔍',9090:'📈',9200:'🔍',
+    9300:'🔍',27017:'🍃',
+  };
+  const HTTP_PORTS = new Set([80,443,3000,4200,5000,5601,8080,8081,8082,8083,8443,8888,9000,9090,9200]);
+
+  let showClosed = false;
+  let refreshTimer = null;
+  let lastScanData = {};        // host → scan result (watched hosts)
+  let subnetScanData = {};      // host → scan result (subnet discoveries)
+  let currentPortCount = 0;
+
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+
+  const dashboard = document.getElementById('dashboard');
+  const statsBar = document.getElementById('statsBar');
+  const scanStatus = document.getElementById('scanStatus');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const refreshInterval = document.getElementById('refreshInterval');
+  const showClosedSwitch = document.getElementById('showClosedSwitch');
+  const showClosedToggle = document.getElementById('showClosedToggle');
+
+  const configToggle = document.getElementById('configToggle');
+  const configBody = document.getElementById('configBody');
+  const configArrow = document.getElementById('configArrow');
+
+  const portPreset = document.getElementById('portPreset');
+  const customPortInput = document.getElementById('customPortInput');
+  const applyPortsBtn = document.getElementById('applyPortsBtn');
+  const portCount = document.getElementById('portCount');
+  const portActiveLabel = document.getElementById('portActiveLabel');
+
+  const subnetInput = document.getElementById('subnetInput');
+  const subnetScanBtn = document.getElementById('subnetScanBtn');
+  const subnetProgressWrap = document.getElementById('subnetProgressWrap');
+  const subnetProgressBar = document.getElementById('subnetProgressBar');
+  const subnetStatus = document.getElementById('subnetStatus');
+
+  // ── Config panel toggle ───────────────────────────────────────────────────
+
+  configToggle.addEventListener('click', () => {
+    const open = configBody.classList.toggle('open');
+    configArrow.classList.toggle('open', open);
+  });
+
+  document.getElementById('hiddenPortsToggle').addEventListener('click', () => {
+    const open = document.getElementById('hiddenPortsBody').classList.toggle('open');
+    document.getElementById('hiddenPortsArrow').classList.toggle('open', open);
+  });
+
+  // ── Port range ────────────────────────────────────────────────────────────
+
+  const allPortsWarning = document.getElementById('allPortsWarning');
+
+  portPreset.addEventListener('change', () => {
+    const isCustom = portPreset.value === 'custom';
+    const isAll = portPreset.value === 'all';
+    customPortInput.style.display = isCustom ? 'block' : 'none';
+    allPortsWarning.style.display = isAll ? 'block' : 'none';
+    updatePortCountPreview();
+  });
+
+  customPortInput.addEventListener('input', updatePortCountPreview);
+
+  function updatePortCountPreview() {
+    if (portPreset.value !== 'custom') { portCount.textContent = ''; return; }
+    const ranges = customPortInput.value;
+    if (!ranges.trim()) { portCount.textContent = ''; return; }
+    try {
+      const count = countPorts(ranges);
+      portCount.textContent = count > 0 ? `${count} port${count !== 1 ? 's' : ''}` : 'invalid';
+    } catch { portCount.textContent = ''; }
+  }
+
+  function countPorts(str) {
+    const ports = new Set();
+    for (const part of str.split(',')) {
+      const t = part.trim();
+      if (/^\d+$/.test(t)) { ports.add(parseInt(t)); }
+      else if (/^\d+-\d+$/.test(t)) {
+        const [a, b] = t.split('-').map(Number);
+        if (a <= b) for (let p = a; p <= Math.min(b, a + 1999); p++) ports.add(p);
+      }
+      if (ports.size >= 2000) break;
+    }
+    return Math.min(ports.size, 2000);
+  }
+
+  applyPortsBtn.addEventListener('click', async () => {
+    const preset = portPreset.value;
+    const body = preset === 'custom'
+      ? { custom: customPortInput.value }
+      : { preset };
+
+    applyPortsBtn.disabled = true;
+    try {
+      const res = await fetch('/api/port-range', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      currentPortCount = data.count;
+      updatePortLabel(data.label, data.count);
+      scanCache_local = {};
+      await scanAll();
+    } catch (err) {
+      alert('Failed to apply ports: ' + err.message);
+    } finally {
+      applyPortsBtn.disabled = false;
+    }
+  });
+
+  function updatePortLabel(label, count) {
+    const labels = { common: 'Common (50)', 'well-known': 'Well-known (1–1023)', web: 'Web services', all: 'All ports (1–65535)' };
+    portActiveLabel.textContent = (labels[label] || label) + ` — ${count.toLocaleString()} ports`;
+  }
+
+  async function loadPortRange() {
+    try {
+      const res = await fetch('/api/port-range');
+      const data = await res.json();
+      currentPortCount = data.count;
+      updatePortLabel(data.label, data.count);
+    } catch {}
+  }
+
+  // ── Subnet scan ───────────────────────────────────────────────────────────
+
+  subnetScanBtn.addEventListener('click', startSubnetScan);
+  subnetInput.addEventListener('keydown', e => { if (e.key === 'Enter') startSubnetScan(); });
+
+  function startSubnetScan() {
+    const cidr = subnetInput.value.trim();
+    if (!cidr) return;
+
+    subnetScanBtn.disabled = true;
+    subnetProgressWrap.classList.add('visible');
+    subnetProgressBar.style.width = '0%';
+    subnetStatus.textContent = 'Starting subnet scan…';
+    subnetStatus.className = 'subnet-status active';
+
+    let total = 0;
+    let found = 0;
+    let scanDone = false;
+
+    const url = '/api/scan-subnet?cidr=' + encodeURIComponent(cidr);
+    const es = new EventSource(url);
+
+    es.onmessage = (e) => {
+      let evt;
+      try { evt = JSON.parse(e.data); } catch { return; }
+
+      if (evt.type === 'start') {
+        total = evt.total;
+        subnetStatus.textContent = `Scanning ${total} hosts using ${evt.ports} ports…`;
+      } else if (evt.type === 'host') {
+        const openCount = evt.services.filter(s => s.open).length;
+        if (openCount > 0) {
+          subnetScanData[evt.host] = evt;
+          found++;
+          renderAll();
+        }
+        if (total > 0) {
+          subnetProgressBar.style.width = ((evt.completed / total) * 100).toFixed(1) + '%';
+          subnetStatus.textContent = `Scanning… ${evt.completed}/${total} hosts — ${found} found`;
+        }
+      } else if (evt.type === 'done') {
+        scanDone = true;
+        es.close();
+        subnetScanBtn.disabled = false;
+        subnetStatus.className = 'subnet-status done';
+        subnetStatus.textContent = `Done — ${found} host${found !== 1 ? 's' : ''} with open ports`;
+        subnetProgressBar.style.width = '100%';
+        renderAll();
+      } else if (evt.type === 'error') {
+        scanDone = true;
+        es.close();
+        subnetScanBtn.disabled = false;
+        subnetStatus.className = 'subnet-status error';
+        subnetStatus.textContent = 'Error: ' + (evt.message || 'Unknown error');
+      }
+    };
+
+    es.onerror = () => {
+      if (scanDone) return; // connection closed normally after scan finished
+      es.close();
+      subnetScanBtn.disabled = false;
+      subnetStatus.className = 'subnet-status error';
+      subnetStatus.textContent = 'Connection error — check server is running';
+    };
+  }
+
+  // ── Watched hosts ─────────────────────────────────────────────────────────
+
+  showClosedToggle.addEventListener('click', () => {
+    showClosed = !showClosed;
+    showClosedSwitch.classList.toggle('on', showClosed);
+    renderAll();
+  });
+
+  refreshInterval.addEventListener('change', () => {
+    clearInterval(refreshTimer);
+    const ms = parseInt(refreshInterval.value);
+    if (ms > 0) {
+      refreshTimer = setInterval(scanAll, ms);
+      refreshBtn.classList.add('active');
+    } else {
+      refreshBtn.classList.remove('active');
+    }
+  });
+
+  refreshBtn.addEventListener('click', scanAll);
+
+  document.getElementById('resetBtn').addEventListener('click', async () => {
+    if (!confirm('Reset dashboard? This will clear all hosts, custom names, pins, and hidden ports.')) return;
+    try {
+      await fetch('/api/reset', { method: 'POST' });
+    } catch {}
+    localStorage.removeItem('tileNames');
+    localStorage.removeItem('hostNames');
+    localStorage.removeItem('pinnedHosts');
+    localStorage.removeItem('pinnedHostData');
+    localStorage.removeItem('pinnedPorts');
+    localStorage.removeItem('hiddenPorts');
+    for (const k of Object.keys(customNames)) delete customNames[k];
+    for (const k of Object.keys(hostNames)) delete hostNames[k];
+    pinnedHosts.clear();
+    for (const k of Object.keys(pinnedHostData)) delete pinnedHostData[k];
+    for (const k of Object.keys(pinnedPorts)) delete pinnedPorts[k];
+    for (const k of Object.keys(hiddenPorts)) delete hiddenPorts[k];
+    lastScanData = {};
+    subnetScanData = {};
+    portPreset.value = 'common';
+    customPortInput.style.display = 'none';
+    allPortsWarning.style.display = 'none';
+    await loadPortRange();
+    await scanAll();
+  });
+
+  document.getElementById('addHostForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('hostInput');
+    const host = input.value.trim();
+    if (!host) return;
+    try {
+      const res = await fetch('/api/hosts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      input.value = '';
+      await scanAll();
+    } catch (err) {
+      alert('Failed to add host: ' + err.message);
+    }
+  });
+
+  async function removeHost(host) {
+    await fetch(`/api/hosts/${encodeURIComponent(host)}`, { method: 'DELETE' });
+    delete lastScanData[host];
+    renderAll();
+  }
+
+  function removeSubnetHost(host) {
+    delete subnetScanData[host];
+    renderAll();
+  }
+
+  async function scanAll() {
+    scanStatus.textContent = 'Scanning…';
+    scanStatus.className = 'scan-status scanning';
+    refreshBtn.disabled = true;
+    try {
+      const res = await fetch('/api/scan-all');
+      const results = await res.json();
+      if (!Array.isArray(results)) throw new Error(results.error || 'Unknown error');
+      lastScanData = {};
+      for (const r of results) lastScanData[r.host] = r;
+      renderAll();
+      scanStatus.textContent = `Last scan: ${new Date().toLocaleTimeString()}`;
+      scanStatus.className = 'scan-status';
+    } catch (err) {
+      scanStatus.textContent = 'Scan failed';
+      scanStatus.className = 'scan-status';
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  function renderAll() {
+    renderHiddenPanel();
+    const watchedHosts = Object.keys(lastScanData);
+    const subnetHosts = Object.keys(subnetScanData);
+    const allEmpty = watchedHosts.length === 0 && subnetHosts.length === 0;
+
+    if (allEmpty) {
+      dashboard.innerHTML = `<div class="empty-state"><div class="icon">🔭</div><p>No hosts scanned yet.</p></div>`;
+      statsBar.innerHTML = '';
+      return;
+    }
+
+    let totalOpen = 0, totalScanned = 0;
+    dashboard.innerHTML = '';
+
+    // Watched hosts
+    for (const host of watchedHosts) {
+      const data = lastScanData[host];
+      if (isPinned(host)) { pinnedHostData[host] = data; }
+      const openSvcs = data.services.filter(s => s.open);
+      totalOpen += openSvcs.length;
+      totalScanned += data.services.length;
+      dashboard.appendChild(buildHostSection(host, data, openSvcs, false));
+    }
+
+    // Subnet results divider + tiles
+    if (subnetHosts.length > 0) {
+      const div = document.createElement('div');
+      div.className = 'section-divider';
+      div.innerHTML = `
+        <div class="section-divider-line"></div>
+        <div class="section-divider-label">Subnet Discovery — ${subnetHosts.length} host${subnetHosts.length !== 1 ? 's' : ''} found</div>
+        <div class="section-divider-line"></div>
+      `;
+      dashboard.appendChild(div);
+
+      for (const host of subnetHosts) {
+        const data = subnetScanData[host];
+        if (isPinned(host)) { pinnedHostData[host] = data; }
+        const openSvcs = data.services.filter(s => s.open);
+        totalOpen += openSvcs.length;
+        totalScanned += data.services.length;
+        dashboard.appendChild(buildHostSection(host, data, openSvcs, true));
+      }
+    }
+
+    // Pinned offline hosts (pinned but not in current scan)
+    const offlinePinned = [...pinnedHosts].filter(h => !lastScanData[h] && !subnetScanData[h]);
+    if (offlinePinned.length > 0) {
+      if (subnetHosts.length === 0) {
+        const div = document.createElement('div');
+        div.className = 'section-divider';
+        div.innerHTML = `<div class="section-divider-line"></div><div class="section-divider-label">Pinned</div><div class="section-divider-line"></div>`;
+        dashboard.appendChild(div);
+      }
+      for (const host of offlinePinned) {
+        const data = pinnedHostData[host] || { services: [], hostname: null, mac: null, vendor: null, os: null, ttl: null };
+        const openSvcs = [];
+        dashboard.appendChild(buildHostSection(host, data, openSvcs, false, true));
+      }
+    }
+    if (offlinePinned.length > 0) { localStorage.setItem('pinnedHostData', JSON.stringify(pinnedHostData)); }
+
+    const subnetOpen = subnetHosts.reduce((n, h) => n + subnetScanData[h].services.filter(s=>s.open).length, 0);
+
+    statsBar.innerHTML = `
+      <div class="stat">
+        <span class="stat-value green">${totalOpen}</span>
+        <span class="stat-label">Open<br>Ports</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">${watchedHosts.length}</span>
+        <span class="stat-label">Watched<br>Hosts</span>
+      </div>
+      ${subnetHosts.length > 0 ? `
+      <div class="stat">
+        <span class="stat-value purple">${subnetHosts.length}</span>
+        <span class="stat-label">Subnet<br>Discovered</span>
+      </div>` : ''}
+      <div class="stat">
+        <span class="stat-value">${totalScanned}</span>
+        <span class="stat-label">Ports<br>Scanned</span>
+      </div>
+    `;
+  }
+
+  function buildHostSection(host, data, openSvcs, isSubnet, isOffline = false) {
+    // Build visible services: base set + pinned-but-closed extras, sorted pinned-first
+    const baseSvcs = showClosed ? data.services : openSvcs;
+    const pinnedExtra = data.services.filter(s => isPortPinned(host, s.port) && !baseSvcs.find(v => v.port === s.port));
+    let visibleSvcs = [...baseSvcs, ...pinnedExtra];
+    if (!showHiddenHosts.has(host)) visibleSvcs = visibleSvcs.filter(s => !isPortHidden(host, s.port));
+    visibleSvcs.sort((a, b) => (isPortPinned(host, b.port) ? 1 : 0) - (isPortPinned(host, a.port) ? 1 : 0));
+    const section = document.createElement('div');
+    section.className = 'host-section' + (isOffline ? ' offline' : '');
+
+    const removeBtn = isSubnet
+      ? `<button class="btn-danger" onclick="removeSubnetHost('${escHtml(host)}')">✕ Remove</button>`
+      : (host !== '127.0.0.1' ? `<button class="btn-danger" onclick="removeHost('${escHtml(host)}')">✕ Remove</button>` : '');
+
+    const badge = isOffline
+      ? `<span class="host-badge offline">offline</span>`
+      : isSubnet
+        ? `<span class="host-badge subnet">subnet</span>`
+        : `<span class="host-badge">${openSvcs.length} open / ${data.services.length} scanned</span>`;
+
+    const pinBtn = `<button class="host-pin-btn${isPinned(host) ? ' pinned' : ''}" title="${isPinned(host) ? 'Unpin host' : 'Pin host (keep visible when offline)'}" onclick="togglePin('${escHtml(host)}')">📌</button>`;
+
+    const customLabel = getHostName(host);
+    const nameHtml = customLabel
+      ? `<span class="host-custom-name">${escHtml(customLabel)}</span><span class="host-ip">${escHtml(host)}</span>`
+      : data.hostname
+        ? `<span class="host-custom-name">${escHtml(data.hostname)}</span><span class="host-ip">${escHtml(host)}</span>`
+        : `<span class="host-name">${escHtml(host)}</span>`;
+
+    const macHtml = data.mac
+      ? `<span class="host-mac" title="${data.vendor ? escHtml(data.vendor) : 'MAC address'}">${escHtml(data.mac)}${data.vendor ? ` <span style="opacity:.7">(${escHtml(data.vendor)})</span>` : ''}</span>`
+      : '';
+
+    const osClass = !data.os ? 'other'
+      : /windows/i.test(data.os) ? 'windows'
+      : /macos|darwin/i.test(data.os) ? 'macos'
+      : /linux|unix|bsd|openwrt|dd-wrt/i.test(data.os) ? 'linux'
+      : 'network';
+
+    const osIcon = { windows: '🪟', macos: '🍎', linux: '🐧', network: '📡', other: '💻' }[osClass];
+
+    const metaItems = [
+      (customLabel && data.hostname) ? `<span class="host-meta-item"><span class="host-meta-label">hostname</span> <span class="host-meta-value">${escHtml(data.hostname)}</span></span>` : '',
+      data.os       ? `<span class="host-os-badge ${osClass}">${osIcon} ${escHtml(data.os)}</span>` : '',
+      data.ttl      ? `<span class="host-meta-item"><span class="host-meta-label">TTL</span> <span class="host-meta-value">${data.ttl}</span></span>` : '',
+    ].filter(Boolean).join('');
+
+    section.innerHTML = `
+      <div class="host-header">
+        <span class="host-label">Host</span>
+        ${nameHtml}
+        ${macHtml}
+        <button class="host-edit-btn">✏ Rename</button>
+        ${pinBtn}
+        ${badge}
+        ${removeBtn}
+      </div>
+      ${metaItems ? `<div class="host-meta">${metaItems}</div>` : ''}
+      <div class="tiles-grid" id="grid-${host.replace(/[.:]/g,'_')}"></div>
+    `;
+
+    section.querySelector('.host-edit-btn').addEventListener('click', () => startHostEdit(section, host));
+
+    const grid = section.querySelector('.tiles-grid');
+
+    if (visibleSvcs.length === 0) {
+      grid.innerHTML = `<p style="color:var(--text-muted);font-size:13px;padding:8px 0;">No open ports. Toggle "Show closed" to see all.</p>`;
+    } else {
+      for (const svc of visibleSvcs) grid.appendChild(buildTile(host, svc));
+    }
+
+    const hiddenCount = data.services.filter(s => isPortHidden(host, s.port)).length;
+    if (hiddenCount > 0) {
+      const hint = document.createElement('p');
+      hint.className = 'hidden-ports-hint';
+      const showing = showHiddenHosts.has(host);
+      hint.innerHTML = `<button onclick="toggleShowHidden('${escHtml(host)}')">${showing ? `Hide ${hiddenCount} hidden port${hiddenCount > 1 ? 's' : ''}` : `${hiddenCount} hidden port${hiddenCount > 1 ? 's' : ''} — show`}</button>`;
+      grid.appendChild(hint);
+    }
+
+    return section;
+  }
+
+  function startHostEdit(section, host) {
+    const header = section.querySelector('.host-header');
+    const editBtn = header.querySelector('.host-edit-btn');
+    const nameEl = header.querySelector('.host-custom-name, .host-name');
+    const ipEl = header.querySelector('.host-ip');
+    const current = getHostName(host) || host;
+
+    const input = document.createElement('input');
+    input.className = 'host-name-input';
+    input.value = getHostName(host) || '';
+    input.placeholder = host;
+    nameEl.replaceWith(input);
+    if (ipEl) ipEl.remove();
+    editBtn.style.display = 'none';
+    input.focus();
+    input.select();
+
+    function commit() {
+      saveHostName(host, input.value);
+      // Re-render just this header by rebuilding the name part
+      const saved = getHostName(host);
+      const newEl = document.createElement('span');
+      if (saved) {
+        newEl.className = 'host-custom-name';
+        newEl.textContent = saved;
+        input.replaceWith(newEl);
+        const ipSpan = document.createElement('span');
+        ipSpan.className = 'host-ip';
+        ipSpan.textContent = host;
+        newEl.insertAdjacentElement('afterend', ipSpan);
+      } else {
+        newEl.className = 'host-name';
+        newEl.textContent = host;
+        input.replaceWith(newEl);
+      }
+      editBtn.style.display = '';
+    }
+
+    function cancel() {
+      const newEl = document.createElement('span');
+      const saved = getHostName(host);
+      if (saved) {
+        newEl.className = 'host-custom-name';
+        newEl.textContent = saved;
+        input.replaceWith(newEl);
+        const ipSpan = document.createElement('span');
+        ipSpan.className = 'host-ip';
+        ipSpan.textContent = host;
+        newEl.insertAdjacentElement('afterend', ipSpan);
+      } else {
+        newEl.className = 'host-name';
+        newEl.textContent = host;
+        input.replaceWith(newEl);
+      }
+      editBtn.style.display = '';
+    }
+
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { input.removeEventListener('blur', commit); cancel(); }
+    });
+  }
+
+  function buildTile(host, svc) {
+    const tile = document.createElement('div');
+    const pinned = isPortPinned(host, svc.port);
+    const hidden = isPortHidden(host, svc.port);
+    tile.className = `tile${svc.open ? ' open' : ''}${pinned ? ' pinned' : ''}${hidden ? ' port-hidden' : ''}`;
+    tile.dataset.port = svc.port;
+
+    const icon = PORT_ICONS[svc.port] || '🔌';
+    const isHttp = HTTP_PORTS.has(svc.port) && svc.open;
+    const proto = (svc.port === 443 || svc.port === 8443) ? 'https' : 'http';
+    const url = `${proto}://${host}:${svc.port}`;
+    const displayName = getTileName(host, svc.port, svc.name);
+
+    tile.innerHTML = `
+      <div class="tile-accent"></div>
+      <div class="tile-actions">
+        <button class="tile-edit-btn" title="Rename">✏</button>
+        <button class="tile-pin-btn${pinned ? ' active' : ''}" title="${pinned ? 'Unpin port' : 'Pin port (always visible)'}">📌</button>
+        <button class="tile-hide-btn${hidden ? ' active' : ''}" title="${hidden ? 'Unhide port' : 'Hide port'}">🙈</button>
+      </div>
+      <div class="tile-icon">${icon}</div>
+      <div class="tile-name">${escHtml(displayName)}</div>
+      <div class="tile-port">:${svc.port}</div>
+      <div class="tile-footer">
+        <span class="status-badge ${svc.open ? 'status-open' : 'status-closed'}">
+          ${svc.open ? 'OPEN' : 'CLOSED'}
+        </span>
+        ${svc.open && svc.latency !== null ? `<span class="tile-latency">${svc.latency}ms</span>` : ''}
+      </div>
+      ${isHttp ? `<a class="tile-link" href="${url}" target="_blank" rel="noopener">Open ↗</a>` : ''}
+    `;
+
+    tile.querySelector('.tile-edit-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      startTileEdit(tile, host, svc);
+    });
+    tile.querySelector('.tile-pin-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePortPin(host, svc.port);
+    });
+    tile.querySelector('.tile-hide-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePortHide(host, svc.port);
+    });
+
+    return tile;
+  }
+
+  function startTileEdit(tile, host, svc) {
+    const nameEl = tile.querySelector('.tile-name');
+    const actionsEl = tile.querySelector('.tile-actions');
+    const original = nameEl.textContent;
+
+    const input = document.createElement('input');
+    input.className = 'tile-name-input';
+    input.value = original;
+    nameEl.replaceWith(input);
+    actionsEl.style.display = 'none';
+    input.focus();
+    input.select();
+
+    function commit() {
+      const newName = input.value.trim() || original;
+      saveTileName(host, svc.port, newName);
+      const newEl = document.createElement('div');
+      newEl.className = 'tile-name';
+      newEl.textContent = newName;
+      input.replaceWith(newEl);
+      actionsEl.style.display = '';
+    }
+
+    function cancel() {
+      const newEl = document.createElement('div');
+      newEl.className = 'tile-name';
+      newEl.textContent = original;
+      input.replaceWith(newEl);
+      actionsEl.style.display = '';
+    }
+
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { input.removeEventListener('blur', commit); cancel(); }
+    });
+  }
+
+  function escHtml(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+  (async () => {
+    renderHiddenPanel();
+    await loadPortRange();
+    await scanAll();
+    const ms = parseInt(refreshInterval.value);
+    if (ms > 0) {
+      refreshTimer = setInterval(scanAll, ms);
+      refreshBtn.classList.add('active');
+    }
+  })();
+</script>
+</body>
+</html>

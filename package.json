@@ -1,0 +1,12 @@
+{
+  "name": "network-dashboard",
+  "version": "1.0.0",
+  "description": "Web dashboard for discovering services on the network",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
