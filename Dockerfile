@@ -9,6 +9,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY server.js ./
+COPY login.html ./
+COPY setup.html ./
 COPY public/ ./public/
 
 ENV HOST=0.0.0.0
