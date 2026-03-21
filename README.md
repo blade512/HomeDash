@@ -25,6 +25,8 @@ A self-hosted network dashboard that scans your local network for open ports and
 ### Node.js (local)
 
 ```bash
+git clone https://github.com/blade512/HomeDash
+cd /HomeDash
 npm install
 npm start
 ```
